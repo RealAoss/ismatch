@@ -6,7 +6,8 @@ Handled here, for Arabic, Latin and Hebrew script alike:
   assimilation:  الرحمن · al-Rahman · ar-Rahman · Elrahman · אל-רחמן
 * ``Abd`` compounds, which are *one* name however they are spaced:
   عبدالرحمن · عبد الرحمن · Abdul Rahman · Abdelrahman · Abdurrahman
-* patronymic particles (bin / ibn / ben / bint / بن / ابن / בן)
+* patronymic particles (bin / ibn / ben / bint / بن / ابن / בן); after
+  ben / bin the next part also keeps a joined reading (Ben Ali = Benali)
 * titles (Dr, Sheikh, الحاج ...), initials, "FAMILY, Given" order
 * diacritics, tatweel, bidi marks, presentation forms, Persian letters
 """
@@ -61,6 +62,9 @@ _PARTICLES = {
     "ar": {"بن", "ابن", "بنت", "ولد"},
     "he": {"בן", "אבן", "בת"},
 }
+# Particles that are also written joined to the next part (Ben Ali = Benali).
+# The particle itself is still dropped, but the next part keeps a joined form.
+_JOINABLE = {"la": {"ben", "bin"}, "ar": {"بن"}, "he": {"בן"}}
 _ALIASES = {"mohd": "muhammad", "muhd": "muhammad", "md": "muhammad", "mhd": "muhammad",
             "mhmd": "muhammad", "mohmd": "muhammad",
             # Turkish forms of the same names
@@ -161,9 +165,12 @@ def parse_name(text: str) -> tuple:
     n = len(words)
     i = 0
     had_article = False
+    particle = None   # a dropped joinable particle waiting for the next part
     while i < n:
         script, text_, raw = words[i]
         nxt = words[i + 1] if i + 1 < n else None
+        if particle is not None and particle[0] != script:
+            particle = None
 
         # --- separate article ------------------------------------------------
         if nxt is not None and nxt[0] == script:
@@ -177,6 +184,7 @@ def parse_name(text: str) -> tuple:
                 continue
             # --- patronymic particle: carries no identity -------------------
             if text_ in _PARTICLES[script] and tokens:
+                particle = (script, text_) if text_ in _JOINABLE[script] else None
                 i += 1
                 continue
 
@@ -228,6 +236,7 @@ def parse_name(text: str) -> tuple:
             head = "abd" if script == "la" else text_[:3]
             tokens.append(Token(script, ((head, second),), raw, "name", True))
             had_article = False
+            particle = None
             i += consumed
             continue
 
@@ -236,6 +245,7 @@ def parse_name(text: str) -> tuple:
         if abul and not abul.group(2) and nxt is not None and nxt[0] == "la":
             tokens.append(Token("la", (("abu",),), raw))
             had_article = True
+            particle = None
             i += 1
             continue
 
@@ -271,7 +281,11 @@ def parse_name(text: str) -> tuple:
                             rest = _strip_article(text_[k:], script)
                             if rest != text_[k:] and len(rest) >= 3:
                                 forms.append((text_[:k], rest))
+            if particle is not None:
+                # "Ben Ali" inside a longer name: keep "Benali" as a reading
+                forms.append((particle[1],) + forms[0])
             tokens.append(Token(script, tuple(forms), raw, "name", False, full))
         had_article = False
+        particle = None
         i += 1
     return tuple(tokens)

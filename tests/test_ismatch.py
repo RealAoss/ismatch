@@ -217,6 +217,98 @@ class Cli(unittest.TestCase):
             self.assertIn("Sara Khoury", out)
 
 
+class Regressions011(unittest.TestCase):
+    """Bugs fixed in 0.1.1."""
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                code = cli(list(args))
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def write(self, d, name, data, encoding="utf-8"):
+        path = os.path.join(d, name)
+        with open(path, "wb") as fh:
+            fh.write(data.encode(encoding) if isinstance(data, str) else data)
+        return path
+
+    def test_joined_particle_inside_longer_name(self):
+        self.assertGreaterEqual(ismatch.score("Mohamed Ben Ali", "Mohamed Benali"), 0.99)
+        self.assertGreaterEqual(ismatch.score("Zine El Abidine Ben Ali", "Zine El Abidine Benali"), 0.99)
+        self.assertGreaterEqual(ismatch.score("Omar bin Laden", "Omar Binladen"), 0.99)
+        self.assertTrue(ismatch.is_match("محمد بن علي", "Mohamed Benali"))
+        self.assertTrue(ismatch.is_match("Mohamed Abd al-Rahman", "Mohamed Abdelrahman"))
+        # the joined reading must not create new false matches
+        self.assertFalse(ismatch.is_match("Mohamed Ben Ali", "Mohamed Bennani"))
+        self.assertFalse(ismatch.is_match("Mohamed Ben Ali", "Mohamed Ben Salah"))
+        self.assertFalse(ismatch.is_match("Mohamed Benali", "Mohamed Ali"))
+        self.assertFalse(ismatch.is_match("Mohamed Ben Ali", "Benali"))
+        self.assertEqual(ismatch.score("Ben Ali", "Benali"), 1.0)
+
+    def test_dedupe_and_search_find_joined_parts(self):
+        for a, b in [("Nour Eddine", "Noureddine"), ("Ben Ali", "Benali"),
+                     ("Salah al-Din Ahmed", "Salahuddin Ahmed"),
+                     ("Fatima Zahra Idrissi", "Fatimazahra Idrissi"),
+                     ("Mohamed Ben Ali", "Mohamed Benali"), ("صلاح الدين", "Salahuddin")]:
+            self.assertEqual(ismatch.dedupe([a, b]), [[0, 1]], (a, b))
+            self.assertEqual(ismatch.dedupe([b, a]), [[0, 1]], (b, a))
+            self.assertEqual([n for n, _ in ismatch.NameIndex([a]).search(b)], [a])
+            self.assertEqual([n for n, _ in ismatch.NameIndex([b]).search(a)], [b])
+
+    def test_cli_csv_header_and_columns(self):
+        with tempfile.TemporaryDirectory() as d:
+            multi = self.write(d, "people.csv", "full_name,city\nMohammed Ali,Cairo\nمحمد علي,Cairo\n")
+            code, out, err = self.run_cli("dedupe", multi, "--json")
+            self.assertEqual(code, 2)
+            self.assertIn("--column", err)
+            code, out, _ = self.run_cli("dedupe", multi, "-c", "full_name", "--json")
+            self.assertEqual(json.loads(out), [["Mohammed Ali", "محمد علي"]])
+            # numeric column: every row, unless --header
+            code, out, _ = self.run_cli("search", multi, "full name", "-c", "0", "--json", "-m", "0.99")
+            self.assertEqual([h["name"] for h in json.loads(out)], ["full_name"])
+            code, out, _ = self.run_cli("search", multi, "full name", "-c", "0", "--header", "--json", "-m", "0.99")
+            self.assertEqual(code, 1)
+            self.assertEqual(json.loads(out), [])
+            code, _, err = self.run_cli("dedupe", multi, "-c", "5")
+            self.assertEqual(code, 2)
+            self.assertIn("out of range", err)
+            code, _, err = self.run_cli("dedupe", multi, "-c", "full_name", "--no-header")
+            self.assertEqual(code, 2)
+            single = self.write(d, "names.csv", "name\nMohamed Ali\nمحمد علي\n")
+            code, out, _ = self.run_cli("dedupe", single, "--header", "--json")
+            self.assertEqual(json.loads(out), [["Mohamed Ali", "محمد علي"]])
+            txt = self.write(d, "names.txt", "name\nMohamed Ali\n")
+            code, out, _ = self.run_cli("search", txt, "name", "--header", "-m", "0.99")
+            self.assertEqual(code, 1)
+
+    def test_cli_non_utf8_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, enc in (("a.txt", "cp1256"), ("b.csv", "cp1256"), ("c.txt", "utf-16")):
+                path = self.write(d, name, "محمد علي\nMohamed Aly\n", enc)
+                code, out, err = self.run_cli("dedupe", path)
+                self.assertEqual(code, 2, name)
+                self.assertIn("not UTF-8", err)
+                self.assertNotIn("Traceback", err)
+            bom = self.write(d, "bom.txt", "﻿محمد علي\nMohamed Aly\n")
+            code, out, _ = self.run_cli("dedupe", bom, "--json")
+            self.assertEqual(json.loads(out), [["محمد علي", "Mohamed Aly"]])
+            code, _, err = self.run_cli("dedupe", os.path.join(d, "missing.txt"))
+            self.assertEqual(code, 2)
+
+    def test_none_is_an_empty_name(self):
+        self.assertEqual(ismatch.score(None, "Ali"), 0.0)
+        self.assertEqual(ismatch.score("Ali", None), 0.0)
+        self.assertEqual(ismatch.score(None, None), 0.0)
+        self.assertFalse(ismatch.is_match(None, "Ali"))
+        self.assertEqual(ismatch.compare(None, "Ali").score, 0.0)
+
+    def test_version(self):
+        self.assertEqual(ismatch.__version__, "0.1.1")
+
+
 class Benchmark(unittest.TestCase):
     """Regression guard: quality on the development set must not drop."""
 

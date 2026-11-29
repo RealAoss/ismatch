@@ -152,6 +152,8 @@ ismatch.score(a, b)                    # just the number
 ismatch.is_match(a, b, threshold=0.9)  # stricter
 ```
 
+An empty name, or `None`, scores 0.0 against anything.
+
 Choosing a threshold: `0.85` balances both error types. For anything that
 blocks a person (sanctions, fraud), keep a human in the loop and treat
 `possible` (0.70-0.85) as "needs review", never as a decision.
@@ -191,6 +193,12 @@ ismatch dedupe people.csv --column full_name
 ismatch search people.csv "Abd al-Rahman al-Khatib" --column full_name
 ismatch key "عبد الرحمن"
 ```
+
+Files must be UTF-8 (a byte order mark is fine); anything else is refused
+with exit code 2. A `.txt` file is read one name per line. A CSV / TSV with
+more than one column needs `--column`. A column given by name skips the header
+row; with a numeric `--column`, or a one-column file and no `--column`, every
+row is read, so add `--header` if the first row is a header.
 
 ### In the browser
 

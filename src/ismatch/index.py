@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .match import DEFAULT_THRESHOLD, compare, token_keys
+from .match import DEFAULT_THRESHOLD, _join_keys, compare, token_keys
 
 __all__ = ["NameIndex", "dedupe"]
 
@@ -20,6 +20,7 @@ class NameIndex:
         self._ids: list = []
         self._parts: list = []      # number of name parts of each stored name
         self._buckets: dict = {}    # blocking key -> positions
+        self._joined: dict = {}     # key of two adjacent parts written as one -> positions
         for name in names:
             self.add(name)
 
@@ -35,18 +36,32 @@ class NameIndex:
         self._parts.append(len(groups))
         for k in {k for g in groups for k in g}:
             self._buckets.setdefault(k, []).append(pos)
+        for k in {k for g in _join_keys(name) for k in g}:
+            self._joined.setdefault(k, []).append(pos)
 
     def _candidates(self, name: str, after: int = -1) -> list:
-        """Stored names sharing a key for two name parts (one, for 1-part names)."""
+        """Stored names sharing a key for two name parts (one, for 1-part names).
+
+        Two adjacent parts written as one word on the other side count as a
+        shared part, so "Nour Eddine" and "Noureddine" find each other.
+        """
         groups = token_keys(name)
+        buckets, joined = self._buckets, self._joined
         hits: dict = {}
-        for g in groups:
+
+        def count(g, *tables):
             seen = set()
             for k in g:
-                seen.update(self._buckets.get(k, ()))
+                for table in tables:
+                    seen.update(table.get(k, ()))
             for pos in seen:
                 if pos > after:
                     hits[pos] = hits.get(pos, 0) + 1
+
+        for g in groups:      # a part of the query vs. a part, or two joined parts, stored
+            count(g, buckets, joined)
+        for g in _join_keys(name):   # two joined parts of the query vs. one stored part
+            count(g, buckets)
         n = len(groups)
         parts = self._parts
         return sorted(pos for pos, c in hits.items() if c >= min(2, n, parts[pos]))

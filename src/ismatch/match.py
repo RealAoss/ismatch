@@ -239,10 +239,12 @@ def _assign(S, wa, wb, monotonic: bool):
 def compare(a: str, b: str, threshold: float = DEFAULT_THRESHOLD) -> Match:
     """Compare two full names written in Arabic, Latin or Hebrew script.
 
+    ``None`` is treated like an empty name: the score is 0.0.
+
     >>> compare("محمد عبد الرحمن", "Mohamed Abdelrahman").is_match
     True
     """
-    A, B = list(parse_name(a)), list(parse_name(b))
+    A, B = list(parse_name(a or "")), list(parse_name(b or ""))
     if not A or not B:
         return Match(0.0, threshold=threshold)
     B = _merge_split_parts(A, B)
@@ -300,12 +302,12 @@ def _compare_tokens(A, B, threshold) -> Match:
 
 
 def score(a: str, b: str) -> float:
-    """Similarity in [0, 1] between two full names."""
+    """Similarity in [0, 1] between two full names (0.0 if either is empty or None)."""
     return compare(a, b).score
 
 
 def is_match(a: str, b: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
-    """True if two names plausibly refer to the same person."""
+    """True if two names plausibly refer to the same person (never for an empty or None name)."""
     return compare(a, b, threshold).score >= threshold
 
 
@@ -327,17 +329,44 @@ def keys(name: str) -> tuple:
     return tuple(out)
 
 
+def _token_group(tok: Token) -> tuple:
+    group = []
+    for _, seq in _variants(tok, "la") + _variants(tok, tok.script):
+        k = skeleton(seq)
+        if k not in group:
+            group.append(k)
+    return tuple(group)
+
+
 def token_keys(name: str) -> tuple:
     """Like :func:`keys`, but grouped: one tuple of keys per name part."""
     out = []
     for tok in parse_name(name):
         if tok.kind == "initial":
             continue
-        group = []
-        for _, seq in _variants(tok, "la") + _variants(tok, tok.script):
-            k = skeleton(seq)
-            if k not in group:
-                group.append(k)
+        group = _token_group(tok)
         if group:
-            out.append(tuple(group))
+            out.append(group)
+    return tuple(out)
+
+
+def _join_keys(name: str) -> tuple:
+    """Key groups for every two adjacent name parts written as one.
+
+    Used by the index so that "Nour Eddine" and "Noureddine" (or "Ben Ali" and
+    "Benali") share a blocking key, as they do in :func:`compare`.
+    """
+    toks = parse_name(name)
+    out = []
+    for u, v in zip(toks, toks[1:]):
+        if u.kind == v.kind == "name" and u.script == v.script:
+            joined = _join(u, v)
+            # also read the two parts as one written word: a final "h" is
+            # read differently at the end of a word (Salah + Din = Salahuddin)
+            glued = Token(u.script, tuple(("".join(f),) for f in joined.forms), joined.display)
+            halves = set(_token_group(u) + _token_group(v))
+            group = tuple(k for k in dict.fromkeys(_token_group(joined) + _token_group(glued))
+                          if k not in halves)   # a key equal to a half adds nothing
+            if group:
+                out.append(group)
     return tuple(out)

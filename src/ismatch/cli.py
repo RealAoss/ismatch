@@ -12,26 +12,58 @@ from .index import NameIndex, dedupe
 from .match import DEFAULT_THRESHOLD, compare, keys
 
 
-def _read_names(path: str, column):
-    """Read names from a text file (one per line) or a CSV column."""
-    with open(path, encoding="utf-8-sig", newline="") as fh:
-        if column is None and not path.lower().endswith((".csv", ".tsv")):
-            return [line.strip() for line in fh if line.strip()]
-        dialect = "excel-tab" if path.lower().endswith(".tsv") else "excel"
-        rows = list(csv.reader(fh, dialect))
+def _fail(message: str):
+    """Report a usage error: message on stderr, exit code 2."""
+    print(f"ismatch: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def _read_names(path: str, column, header=None):
+    """Read names from a text file (one per line) or a CSV / TSV column.
+
+    The file must be UTF-8 (a byte order mark is accepted). A CSV with more
+    than one column needs ``column``. A column given by name skips the header
+    row; a column given by number (0-based), or no column, reads every row
+    unless ``header`` is true. ``header=False`` with a column name is an error.
+    """
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as fh:
+            if column is None and not path.lower().endswith((".csv", ".tsv")):
+                lines = [line.strip() for line in fh if line.strip()]
+                return lines[1:] if header else lines
+            dialect = "excel-tab" if path.lower().endswith(".tsv") else "excel"
+            rows = [r for r in csv.reader(fh, dialect) if r]
+    except OSError as exc:
+        _fail(f"cannot read {path!r}: {exc.strerror or exc}")
+    except UnicodeDecodeError:
+        _fail(f"{path!r} is not UTF-8 text; save it as UTF-8 and try again")
+    except csv.Error as exc:
+        _fail(f"cannot parse {path!r} as CSV: {exc}")
     if not rows:
         return []
-    header = rows[0]
+    first = rows[0]
+    width = max(len(r) for r in rows)
+    by_name = column is not None and not column.isdigit()
     if column is None:
+        if width > 1:
+            _fail(f"{path!r} has {width} columns; choose one with --column (header is {first})")
         col = 0
-    elif column.isdigit():
+    elif not by_name:
         col = int(column)
-    elif column in header:
-        col = header.index(column)
+        if col >= width:
+            _fail(f"column {col} is out of range; {path!r} has {width} column(s), numbered from 0")
+    elif header is False:
+        _fail("a column chosen by name needs a header row; give its number instead with --no-header")
+    elif column in first:
+        col = first.index(column)
     else:
-        raise SystemExit(f"ismatch: column {column!r} not found; header is {header}")
-    body = rows[1:] if (column is not None and not column.isdigit()) else rows
+        _fail(f"column {column!r} not found; header is {first}")
+    body = rows[1:] if (by_name or header) else rows
     return [r[col].strip() for r in body if len(r) > col and r[col].strip()]
+
+
+_HEADER_HELP = ("the first row is a header and is skipped (automatic when --column is a name); "
+                "without it, a file read with no --column or a numeric --column uses every row")
 
 
 def main(argv=None) -> int:
@@ -41,7 +73,9 @@ def main(argv=None) -> int:
         except (AttributeError, ValueError):
             pass
 
-    p = argparse.ArgumentParser(prog="ismatch", description="Match Arabic names across spellings and scripts.")
+    p = argparse.ArgumentParser(
+        prog="ismatch", description="Match Arabic names across spellings and scripts.",
+        epilog="Exit codes: 0 = match / hits found, 1 = no match / no hits, 2 = usage or file error.")
     p.add_argument("--version", action="version", version=f"ismatch {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -58,6 +92,7 @@ def main(argv=None) -> int:
     s.add_argument("file")
     s.add_argument("query")
     s.add_argument("-c", "--column", help="CSV column name or 0-based number")
+    s.add_argument("--header", action=argparse.BooleanOptionalAction, default=None, help=_HEADER_HELP)
     s.add_argument("-n", "--limit", type=int, default=10)
     s.add_argument("-m", "--min-score", type=float, default=0.7)
     s.add_argument("--json", action="store_true")
@@ -65,6 +100,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("dedupe", help="group names in a file that refer to the same person")
     d.add_argument("file")
     d.add_argument("-c", "--column", help="CSV column name or 0-based number")
+    d.add_argument("--header", action=argparse.BooleanOptionalAction, default=None, help=_HEADER_HELP)
     d.add_argument("-t", "--threshold", type=float, default=DEFAULT_THRESHOLD)
     d.add_argument("--json", action="store_true")
 
@@ -79,7 +115,7 @@ def main(argv=None) -> int:
         print(" ".join(keys(args.name)))
         return 0
 
-    names = _read_names(args.file, args.column)
+    names = _read_names(args.file, args.column, args.header)
     if args.cmd == "search":
         hits = NameIndex(names).search(args.query, args.limit, args.min_score)
         if args.json:
