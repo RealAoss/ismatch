@@ -91,7 +91,7 @@ False
 </div>
 
 ```bash
-pip install .
+pip install git+https://github.com/RealAoss/ismatch
 ```
 
 ```python

@@ -23,6 +23,10 @@ classifiers = [
   "Topic :: Text Processing :: Linguistic",
 ]
 
+[project.urls]
+Homepage = "https://github.com/RealAoss/ismatch"
+Issues = "https://github.com/RealAoss/ismatch/issues"
+
 [project.scripts]
 ismatch = "ismatch.cli:main"
 
