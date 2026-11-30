@@ -1,5 +1,7 @@
 # ismatch
 
+[![PyPI](https://img.shields.io/pypi/v/ismatch)](https://pypi.org/project/ismatch/) [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/ismatch/) [![CI](https://github.com/RealAoss/ismatch/actions/workflows/ci.yml/badge.svg)](https://github.com/RealAoss/ismatch/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Try it in your browser](https://img.shields.io/badge/try_it-in_your_browser-0f766e)](https://realaoss.github.io/ismatch/demo/)
+
 **Match Arabic names across spellings and scripts.**
 `محمد` = `Mohammed` = `Muhammad` = `Mohamed` = `מוחמד`, but `حسن` ≠ `حسين`.
 
