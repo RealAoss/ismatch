@@ -306,7 +306,7 @@ class Regressions011(unittest.TestCase):
         self.assertEqual(ismatch.compare(None, "Ali").score, 0.0)
 
     def test_version(self):
-        self.assertEqual(ismatch.__version__, "0.1.1")
+        self.assertEqual(ismatch.__version__, "0.1.2")
 
 
 class Benchmark(unittest.TestCase):

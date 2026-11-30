@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ismatch"
-version = "0.1.1"
+version = "0.1.2"
 description = "Match Arabic names across spellings and scripts (محمد = Mohammed = Muhammad = מוחמד). Zero dependencies."
 readme = "README.md"
 requires-python = ">=3.10"
