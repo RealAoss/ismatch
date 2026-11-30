@@ -129,10 +129,10 @@ cross-script duplicates, all found).
 ## Install
 
 ```bash
-pip install git+https://github.com/RealAoss/ismatch
+pip install ismatch
 ```
 
-or clone the repository and run `pip install .`. Python 3.10+.
+The latest development version: `pip install git+https://github.com/RealAoss/ismatch`. Python 3.10+.
 
 ## Usage
 
