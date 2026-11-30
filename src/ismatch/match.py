@@ -123,6 +123,9 @@ def _ids(tok: Token) -> frozenset:
     return frozenset()
 
 
+_INITIAL_VOWEL_PAIRS = ({"E", "I"}, {"E", "A"})
+
+
 @lru_cache(maxsize=200_000)
 def token_similarity(a: Token, b: Token) -> float:
     """Similarity in [0, 1] between two name parts, in any two scripts."""
@@ -131,7 +134,14 @@ def token_similarity(a: Token, b: Token) -> float:
         if not va or not vb or not va[0][1] or not vb[0][1]:
             return 0.0
         x, y = va[0][1][0], vb[0][1][0]
-        same = x.p == y.p if (x.t == "C" and y.t == "C") else (x.t != "C" and y.t != "C")
+        if x.t == "C" or y.t == "C":
+            same = x.t == y.t and x.p == y.p
+        elif x.t == "V" and y.t == "V":
+            # Vowel initials: the same vowel, or a usual alternation in
+            # transliteration (Ebrahim/Ibrahim, Emad/Amad); O. is not I.
+            same = x.p == y.p or {x.p, y.p} in _INITIAL_VOWEL_PAIRS
+        else:
+            same = True  # an Arabic ain or hamza initial may begin with any vowel
         if not same:
             return 0.0
         return 1.0 if a.kind == b.kind else _INITIAL_SIM

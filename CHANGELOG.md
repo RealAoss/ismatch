@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.3 - 2026-11-30
+
+Bug fixes.
+
+- A vowel initial now has to agree with the name it stands for. `O. Hassan`
+  matched `I. Hassan` (1.0) and `Ibrahim Hassan` (0.96); both are now below the
+  threshold. The usual transliteration alternations still match (`E.` with
+  Ibrahim, `O.` or `U.` with Omar), and an Arabic `ع.` or `أ.` initial still
+  matches any vowel.
+- `dedupe`, `NameIndex` and `keys` accept None (a missing value such as NULL
+  from a database) and treat it as an empty name, as `compare` already did.
+  They raised TypeError.
+- Package metadata lists the supported Python versions and links the browser
+  demo; CI tests Python 3.10 to 3.14.
+
 ## 0.1.2 - 2026-11-30
 
 Published on PyPI: `pip install ismatch`. No code changes; this release adds the

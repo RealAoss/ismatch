@@ -306,7 +306,28 @@ class Regressions011(unittest.TestCase):
         self.assertEqual(ismatch.compare(None, "Ali").score, 0.0)
 
     def test_version(self):
-        self.assertEqual(ismatch.__version__, "0.1.2")
+        self.assertEqual(ismatch.__version__, "0.1.3")
+
+
+class Regressions013(unittest.TestCase):
+    def test_vowel_initials_must_agree(self):
+        for a, b in [("O. Hassan", "I. Hassan"), ("O. Hassan", "Ibrahim Hassan"),
+                     ("I. Hassan", "Omar Hassan")]:
+            with self.subTest(a=a, b=b):
+                self.assertFalse(ismatch.is_match(a, b))
+
+    def test_vowel_initials_that_still_match(self):
+        for a, b in [("O. Hassan", "Omar Hassan"), ("U. Hassan", "Omar Hassan"),
+                     ("E. Hassan", "Ibrahim Hassan"), ("A. Hassan", "Ahmed Hassan"),
+                     ("ع. حسن", "Omar Hassan"),
+                     ("ع. حسن", "Ali Hassan")]:
+            with self.subTest(a=a, b=b):
+                self.assertTrue(ismatch.is_match(a, b))
+
+    def test_none_in_lists_and_index(self):
+        self.assertEqual(ismatch.keys(None), ())
+        self.assertEqual(ismatch.dedupe([None, "Mohammed", "محمد"]), [[1, 2]])
+        self.assertEqual(ismatch.NameIndex(["Ali", None]).search(None), [])
 
 
 class Benchmark(unittest.TestCase):

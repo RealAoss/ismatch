@@ -138,8 +138,11 @@ def _abd_latin(tok: str):
 
 @lru_cache(maxsize=20_000)
 def parse_name(text: str) -> tuple:
-    """Parse a full name into a tuple of :class:`Token`."""
-    text = unicodedata.normalize("NFKC", text)
+    """Parse a full name into a tuple of :class:`Token`.
+
+    None (a missing value, such as NULL from a database) parses as no tokens.
+    """
+    text = unicodedata.normalize("NFKC", text or "")
     text = _STRIP.sub("", text)
     for comma in (",", "،"):
         if text.count(comma) == 1:   # "FAMILY, Given names"
